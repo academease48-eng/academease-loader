@@ -1,0 +1,167 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>AcademEase — Loading</title>
+<style>
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+:root{
+  --blue:#2563eb;--blue-d:#1d4ed8;--blue-glow:rgba(37,99,235,.35);
+  --cyan:#06b6d4;--navy:#0a0f1e;--navy2:#0d1529;
+  --white:#fff;--amber:#f59e0b;--green:#10b981;--red:#ef4444;
+  --font:'Sora',sans-serif;
+}
+html,body{height:100%;background:var(--navy);display:flex;align-items:center;justify-content:center;font-family:var(--font);-webkit-font-smoothing:antialiased}
+.card{display:flex;flex-direction:column;align-items:center;gap:20px;padding:40px 32px;text-align:center;max-width:320px;width:90%}
+.logo{width:60px;height:60px;background:linear-gradient(135deg,var(--blue-d),var(--blue));border-radius:16px;display:grid;place-items:center;box-shadow:0 0 40px var(--blue-glow)}
+.logo svg{width:32px;height:32px}
+.brand{font-size:28px;font-weight:800;color:var(--white);letter-spacing:-.5px}
+.brand span{color:var(--cyan)}
+.status{font-size:12px;font-weight:600;color:rgba(255,255,255,.4);letter-spacing:1px;text-transform:uppercase;min-height:16px;transition:color .3s}
+.status.warn{color:rgba(252,211,77,.7)}
+.status.ok{color:rgba(16,185,129,.8)}
+.status.err{color:rgba(239,68,68,.7)}
+.bar-wrap{width:200px;height:3px;background:rgba(255,255,255,.08);border-radius:99px;overflow:hidden}
+.bar{height:100%;background:linear-gradient(90deg,var(--blue),var(--cyan));border-radius:99px;width:0%;transition:width .4s ease}
+.dots span{display:inline-block;width:6px;height:6px;border-radius:50%;background:rgba(255,255,255,.25);margin:0 3px;animation:dot 1.2s ease-in-out infinite}
+.dots span:nth-child(2){animation-delay:.2s}
+.dots span:nth-child(3){animation-delay:.4s}
+@keyframes dot{0%,80%,100%{opacity:.2;transform:scale(.8)}40%{opacity:1;transform:scale(1)}}
+.retry-btn{display:none;margin-top:8px;padding:9px 20px;border-radius:99px;border:1px solid rgba(245,158,11,.4);background:rgba(245,158,11,.1);color:#fcd34d;font-size:12px;font-weight:700;cursor:pointer;font-family:var(--font);transition:background .2s}
+.retry-btn:hover{background:rgba(245,158,11,.2)}
+.hint{font-size:11px;color:rgba(255,255,255,.2);line-height:1.6;display:none}
+</style>
+<link href="https://fonts.googleapis.com/css2?family=Sora:wght@400;600;700;800&display=swap" rel="stylesheet">
+</head>
+<body>
+<div class="card">
+  <div class="logo">
+    <svg viewBox="0 0 64 64" fill="none" xmlns="http://www.w3.org/2000/svg">
+      <path d="M20 42V22l12-8 12 8v20" stroke="#fff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+      <circle cx="32" cy="34" r="3" fill="#fff"/>
+    </svg>
+  </div>
+  <div>
+    <div class="brand">Academ<span>Ease</span></div>
+  </div>
+  <div class="dots"><span></span><span></span><span></span></div>
+  <div class="bar-wrap"><div class="bar" id="bar"></div></div>
+  <div class="status" id="status">CONNECTING…</div>
+  <div class="hint" id="hint">Server is starting up. This only happens once after a period of inactivity.</div>
+  <button class="retry-btn" id="retryBtn" onclick="startWakeup()">↺ Try Again</button>
+</div>
+
+<script>
+// ─────────────────────────────────────────────
+// PASTE YOUR APPS SCRIPT DEPLOYMENT URL BELOW
+// ─────────────────────────────────────────────
+var APPS_SCRIPT_URL = 'https://script.google.com/macros/s/AKfycbz2fJGIQ8OBFMwH4hQSmT1g8L-MKtXg1Qp2WTRiJd2t-WpcPz-sgEIXln-F9uEV0FAH0w/exec';
+// Example:
+// var APPS_SCRIPT_URL = 'https://script.google.com/macros/s/AKfycbXXXXXXXXXX/exec';
+// ─────────────────────────────────────────────
+
+var bar       = document.getElementById('bar');
+var statusEl  = document.getElementById('status');
+var retryBtn  = document.getElementById('retryBtn');
+var hintEl    = document.getElementById('hint');
+var _attempt  = 0;
+var _slowTimer, _barTimer;
+
+function setBar(pct, animated) {
+  if (!animated) bar.style.transition = 'none';
+  bar.style.width = pct + '%';
+  if (!animated) setTimeout(function(){ bar.style.transition = 'width .4s ease'; }, 20);
+}
+
+function setStatus(msg, cls) {
+  statusEl.textContent = msg;
+  statusEl.className = 'status' + (cls ? ' ' + cls : '');
+}
+
+function animateBarTo(target, duration) {
+  clearInterval(_barTimer);
+  var start = parseFloat(bar.style.width) || 0;
+  var steps = 40;
+  var step  = 0;
+  var inc   = (target - start) / steps;
+  _barTimer = setInterval(function() {
+    step++;
+    var next = start + inc * step;
+    bar.style.width = Math.min(next, target) + '%';
+    if (step >= steps) clearInterval(_barTimer);
+  }, duration / steps);
+}
+
+function startWakeup() {
+  _attempt++;
+  retryBtn.style.display   = 'none';
+  hintEl.style.display     = 'none';
+  setBar(0, false);
+  setStatus('CONNECTING…');
+
+  // Phase 1: 0 → 20% while we wait for first ping
+  animateBarTo(20, 800);
+
+  // Show hint after 5 seconds
+  clearTimeout(_slowTimer);
+  _slowTimer = setTimeout(function() {
+    setStatus('WAKING UP SERVER…', 'warn');
+    hintEl.style.display = 'block';
+    animateBarTo(50, 3000);
+  }, 5000);
+
+  // Ping the Apps Script URL with ?action=ping
+  // We use no-cors because Apps Script doesn't send CORS headers for HTML responses
+  // A successful fetch (even opaque) means the server is alive
+  pingWithRetry(0);
+}
+
+function pingWithRetry(tries) {
+  if (tries > 8) {
+    // Give up — send them directly, maybe it'll work
+    clearTimeout(_slowTimer);
+    setStatus('REDIRECTING…', 'ok');
+    animateBarTo(100, 400);
+    setTimeout(redirect, 500);
+    return;
+  }
+
+  var pingUrl = APPS_SCRIPT_URL + '?action=ping&_=' + Date.now();
+
+  // Strategy: fetch with no-cors. If it resolves (opaque response), server is up.
+  // If it rejects, server threw an error or network issue — retry.
+  fetch(pingUrl, { method: 'GET', mode: 'no-cors', cache: 'no-store' })
+    .then(function() {
+      // Got a response (even opaque) — server is awake
+      clearTimeout(_slowTimer);
+      setStatus('READY — LOADING APP…', 'ok');
+      animateBarTo(100, 300);
+      setTimeout(redirect, 400);
+    })
+    .catch(function() {
+      // Network error — wait and retry
+      setTimeout(function() { pingWithRetry(tries + 1); }, 3000);
+    });
+
+  // Also set a per-attempt timeout: if no response in 12s, retry
+  setTimeout(function() { pingWithRetry(tries + 1); }, 12000);
+}
+
+function redirect() {
+  window.location.href = APPS_SCRIPT_URL;
+}
+
+// ── Start on load ──
+window.addEventListener('load', function() {
+  if (APPS_SCRIPT_URL === 'YOUR_APPS_SCRIPT_URL_HERE') {
+    setStatus('⚠ PASTE YOUR URL ABOVE', 'err');
+    setBar(100, false);
+    bar.style.background = 'var(--red)';
+    return;
+  }
+  startWakeup();
+});
+</script>
+</body>
+</html>
